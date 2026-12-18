@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123c35">
+<meta name="description" content="Pencatatan keuangan pribadi dan usaha.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Finance Manager</title>
+<style>
+:root{--green:#123c35;--mint:#e8f3ef;--bg:#f4f7f6;--ink:#182522;--muted:#687772;--red:#b42318;--line:#e1e9e5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--green);color:white;padding:22px 18px 26px;border-radius:0 0 24px 24px}
+header small{opacity:.8}h1{font-size:23px;margin:4px 0}main{max-width:680px;margin:auto;padding:14px}
+.card{background:white;border:1px solid var(--line);border-radius:17px;padding:15px;margin:12px 0;box-shadow:0 2px 8px #123c3508}
+.balance{background:var(--mint);border:0}.big{font-size:27px;font-weight:750;margin:5px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{padding:13px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.muted{color:var(--muted);font-size:12px}.green{color:#16834a}.red{color:var(--red)}
+h2{font-size:17px;margin:0 0 12px}.tabs{display:flex;gap:8px;margin:12px 0}.tabs button{flex:1}
+button{border:0;border-radius:11px;background:var(--green);color:white;padding:12px 14px;font-weight:650;font-size:14px}
+button.secondary{background:#e8efec;color:var(--green)}button.danger{background:#fff0ef;color:var(--red)}
+input,select{width:100%;padding:12px;border:1px solid #ccd8d2;border-radius:10px;background:#fff;font:inherit;margin:5px 0 12px}
+label{font-size:13px;font-weight:650}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.transaction{padding:12px 0;border-bottom:1px solid var(--line)}.transaction:last-child{border:0}
+.hidden{display:none}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
+.notice{font-size:12px;color:#765b14;background:#fff8df;padding:11px;border-radius:10px;line-height:1.5}
+</style>
+</head>
+<body>
+<header><small>PERSONAL & BUSINESS FINANCE</small><h1>Finance Manager</h1><div style="opacity:.8;font-size:13px">Catat. Pantau. Kendalikan.</div></header>
+<main>
+<section class="card balance">
+ <div class="muted">Saldo bersih dari transaksi tercatat</div><div class="big" id="balance">Rp0</div>
+ <div class="row muted"><span id="incomeLabel">Masuk Rp0</span><span id="expenseLabel">Keluar Rp0</span></div>
+</section>
+<section class="grid">
+ <div class="metric"><div class="muted">Saldo usaha</div><strong id="businessBalance">Rp0</strong></div>
+ <div class="metric"><div class="muted">Saldo pribadi</div><strong id="personalBalance">Rp0</strong></div>
+</section>
+<section class="card">
+ <h2>Tambah transaksi</h2>
+ <form id="transactionForm">
+  <div class="grid">
+   <div><label>Jenis</label><select id="type"><option value="in">Pemasukan</option><option value="out">Pengeluaran</option></select></div>
+   <div><label>Keuangan</label><select id="scope"><option>Pribadi</option><option>Usaha</option></select></div>
+  </div>
+  <label>Nominal (Rp)</label><input id="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="Contoh: 150000" required>
+  <div class="grid">
+   <div><label>Kategori</label><select id="category"></select></div>
+   <div><label>Tanggal</label><input id="date" type="date" required></div>
+  </div>
+  <label>Catatan (opsional)</label><input id="note" maxlength="100" placeholder="Contoh: Penjualan tas purun">
+  <button style="width:100%" type="submit">Simpan transaksi</button>
+ </form>
+</section>
+<section class="card">
+ <div class="row"><h2>Riwayat transaksi</h2><select id="filter" style="width:auto;margin:0"><option>Semua</option><option>Pribadi</option><option>Usaha</option></select></div>
+ <div id="transactions"><div class="muted">Belum ada transaksi.</div></div>
+</section>
+<section class="card">
+ <h2>Backup & pemulihan</h2>
+ <div class="notice">Data transaksi disimpan di browser pada HP ini. Ekspor backup secara berkala dan simpan file di tempat aman. Jangan menghapus data browser atau aplikasi sebelum membuat backup.</div>
+ <div class="actions" style="margin-top:12px">
+  <button type="button" id="exportBtn">Unduh backup</button>
+  <button type="button" class="secondary" id="importBtn">Pulihkan backup</button>
+ </div>
+ <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+ <button type="button" class="danger" id="clearBtn" style="width:100%;margin-top:9px">Hapus semua transaksi</button>
+</section>
+<footer>Finance Manager • Versi awal • Simpan backup secara rutin</footer>
+</main>
+<script>
+const KEY='finance-manager-transactions-v1';
+const $=id=>document.getElementById(id);
+const money=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
+const categories={
+ in:['Gaji / Penghasilan','Penjualan','Jasa','Keuntungan usaha','Investasi','Pendapatan lain'],
+ out:['Belanja kebutuhan','Bahan baku','Gaji karyawan','Operasional','Transportasi','Tagihan','Pendidikan','Kesehatan','Cicilan / Utang','Pengeluaran lain']
+};
+let items=[];
+try{items=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(items))items=[]}catch(e){items=[]}
+function save(){localStorage.setItem(KEY,JSON.stringify(items));render()}
+function categoryOptions(){const old=$('category').value;const list=categories[$('type').value];$('category').innerHTML=list.map(x=>`<option>${x}</option>`).join('');if(list.includes(old))$('category').value=old}
+function render(){
+ const inc=items.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0);
+ const out=items.filter(x=>x.type==='out').reduce((a,x)=>a+x.amount,0);
+ const b=items.filter(x=>x.scope==='Usaha').reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0);
+ const p=items.filter(x=>x.scope==='Pribadi').reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0);
+ $('balance').textContent=money(inc-out);$('balance').className='big '+(inc-out<0?'red':'green');
+ $('incomeLabel').textContent='Masuk '+money(inc);$('expenseLabel').textContent='Keluar '+money(out);
+ $('businessBalance').textContent=money(b);$('personalBalance').textContent=money(p);
+ const f=$('filter').value;const arr=items.filter(x=>f==='Semua'||x.scope===f).slice().reverse();
+ $('transactions').innerHTML=arr.length?arr.map(x=>`<div class="transaction row"><div><strong>${esc(x.category)}</strong><div class="muted">${esc(x.scope)} • ${esc(x.date)}${x.note?' • '+esc(x.note):''}</div></div><strong class="${x.type==='in'?'green':'red'}">${x.type==='in'?'+':'−'}${money(x.amount)}</strong></div>`).join(''):'<div class="muted">Belum ada transaksi untuk pilihan ini.</div>';
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('date').value=new Date().toISOString().slice(0,10);categoryOptions();render();
+$('type').addEventListener('change',categoryOptions);$('filter').addEventListener('change',render);
+$('transactionForm').addEventListener('submit',e=>{
+ e.preventDefault();const amount=Number($('amount').value);
+ if(!Number.isSafeInteger(amount)||amount<=0){alert('Masukkan nominal rupiah yang valid.');return}
+ items.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),type:$('type').value,scope:$('scope').value,amount,category:$('category').value,date:$('date').value,note:$('note').value.trim()});
+ save();$('amount').value='';$('note').value='';alert('Transaksi tersimpan di perangkat ini.');
+});
+$('exportBtn').addEventListener('click',()=>{
+ const blob=new Blob([JSON.stringify({app:'Finance Manager',version:1,exportedAt:new Date().toISOString(),transactions:items},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='finance-manager-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href);
+});
+$('importBtn').addEventListener('click',()=>$('importFile').click());
+$('importFile').addEventListener('change',async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{const data=JSON.parse(await file.text());const arr=Array.isArray(data)?data:data.transactions;if(!Array.isArray(arr))throw Error();
+ if(!confirm('Pulihkan backup? Transaksi saat ini akan diganti dengan isi backup.'))return;
+ items=arr.filter(x=>x&&['in','out'].includes(x.type)&&['Pribadi','Usaha'].includes(x.scope)&&Number.isSafeInteger(Number(x.amount))&&Number(x.amount)>0).map(x=>({...x,amount:Number(x.amount)}));save();alert('Backup berhasil dipulihkan.');
+ }catch(err){alert('File backup tidak valid.')}finally{e.target.value=''}
+});
+$('clearBtn').addEventListener('click',()=>{if(confirm('Yakin menghapus seluruh transaksi? Tindakan ini tidak bisa dibatalkan. Buat backup terlebih dahulu.')){items=[];save()}});
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
